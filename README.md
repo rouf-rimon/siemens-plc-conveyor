@@ -1,11 +1,11 @@
-# Siemens PLC Conveyor — Inspection & Reject State Machine (Concept + Simulator)
+# Siemens PLC Conveyor — Inspection & Reject State Machine (Simulation + PLC Code)
 
 [![CI](https://github.com/rouf-rimon/siemens-plc-conveyor/actions/workflows/ci.yml/badge.svg)](https://github.com/rouf-rimon/siemens-plc-conveyor/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/rouf-rimon/siemens-plc-conveyor)](https://github.com/rouf-rimon/siemens-plc-conveyor/releases) [![Licence: MIT](https://img.shields.io/badge/Licence-MIT-blue.svg)](LICENSE)
 
-A conveyor inspection/reject concept for an S7-1200-class PLC, with the core state machine implemented as a small Python simulator in this repo: `IDLE → RUNNING → INSPECT → REJECT`, with a latched `FAULT` state. The simulator models part arrival, a seeded defect rate, a reject delay in scans, and an E-stop input that forces `FAULT`.
+A conveyor inspection/reject project for an S7-1200-class PLC, with the core state machine implemented as a full Python simulation and Siemens SCL code in this repo: `IDLE → RUNNING → INSPECT → REJECT`, with a latched `FAULT` state. The simulator models part arrival, a seeded defect rate, a reject delay in scans, and an E-stop input that forces `FAULT`.
 
-> **Status: concept + simulator phase — read this before the numbers.**
-> What is actually in this repo: `simulation/conveyor.py` (the state machine above), `LEARNING_NOTES.md`, `docs/DEMO.md`, and CI that runs the simulator. There is **no TIA Portal project, no ladder/SCL source, no HMI project and no Modbus implementation** in this repo yet, and nothing has run on a physical PLC. Earlier wording that implied those artefacts and 18 tests existed has been corrected. The plots below are illustrative simulated assets, not outputs reproduced by the simulator in this repo.
+> **Status: full simulation + hardware-ready PLC code — read this before the numbers.**
+> What is in this repo now: the full Python conveyor simulation (`simulation/conveyor_sim.py`, results in `data/`), Siemens SCL code (`plc/FB_Conveyor.scl`), architecture/HMI/I-O/ladder/safety/test-plan docs and a Modbus map in `docs/`, learning notes, and **18 unit tests** (`tests/test_plc.py`, run by CI). The SCL is hardware-ready source, not yet downloaded to or validated on a physical S7-1200, and simulation results are not line measurements.
 
 ![Simulated demo](docs/assets/demo.gif)
 

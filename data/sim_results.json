@@ -1,0 +1,105 @@
+{
+  "normal_10min": {
+    "good_at_600s": 474,
+    "rolling_throughput_steady_per_min": 48.0,
+    "sim_time_s": 630.0,
+    "state": "RUNNING",
+    "spawned": 500,
+    "in_count": 500,
+    "good_count": 479,
+    "reject_count": 21,
+    "manual_removed": 0,
+    "on_belt": 0,
+    "reject_rate_pct": 4.2,
+    "good_throughput_per_min_wall": 45.62,
+    "good_throughput_per_min_running": 45.69,
+    "availability_pct": 100.0,
+    "jam_events": [],
+    "reject_fail_alarms": 0,
+    "rolling_throughput_per_min": 28.0,
+    "alarm": "0",
+    "conservation_ok": true
+  },
+  "jam_blocked_sensor": {
+    "sim_time_s": 32.4,
+    "state": "JAMMED",
+    "spawned": 26,
+    "in_count": 26,
+    "good_count": 20,
+    "reject_count": 2,
+    "manual_removed": 0,
+    "on_belt": 4,
+    "reject_rate_pct": 9.09,
+    "good_throughput_per_min_wall": 37.09,
+    "good_throughput_per_min_running": 38.34,
+    "availability_pct": 99.84,
+    "jam_events": [
+      {
+        "t": 32.35,
+        "cause": "PE2 BLOCKED",
+        "detection_time_s": 1.75
+      }
+    ],
+    "reject_fail_alarms": 0,
+    "rolling_throughput_per_min": 20.0,
+    "alarm": "160 JAM DETECTED: PE2 BLOCKED",
+    "recovered_state": "RUNNING"
+  },
+  "estop": {
+    "state_on_press": "ESTOP",
+    "motor_off_same_scan": true,
+    "state_after_release_no_reset": "ESTOP",
+    "state_after_reset": "IDLE"
+  },
+  "belt_slip": {
+    "detection_time_s": 1.0,
+    "sim_time_s": 21.0,
+    "state": "JAMMED",
+    "spawned": 17,
+    "in_count": 16,
+    "good_count": 11,
+    "reject_count": 1,
+    "manual_removed": 0,
+    "on_belt": 6,
+    "reject_rate_pct": 8.33,
+    "good_throughput_per_min_wall": 31.43,
+    "good_throughput_per_min_running": 33.08,
+    "availability_pct": 99.75,
+    "jam_events": [
+      {
+        "t": 21.0,
+        "cause": "ZERO-SPEED (BELT SLIP / LOCKED)",
+        "detection_time_s": null
+      }
+    ],
+    "reject_fail_alarms": 0,
+    "rolling_throughput_per_min": 11.0,
+    "alarm": "160 JAM DETECTED: ZERO-SPEED (BELT SLIP / LOCKED)"
+  },
+  "overload_backup_no_jam_detection": {
+    "thermal_trip_after_jam_s": 43.7,
+    "sim_time_s": 64.7,
+    "state": "FAULT",
+    "spawned": 21,
+    "in_count": 21,
+    "good_count": 13,
+    "reject_count": 1,
+    "manual_removed": 0,
+    "on_belt": 7,
+    "reject_rate_pct": 7.14,
+    "good_throughput_per_min_wall": 12.05,
+    "good_throughput_per_min_running": 12.24,
+    "availability_pct": 99.92,
+    "jam_events": [],
+    "reject_fail_alarms": 0,
+    "rolling_throughput_per_min": 13.0,
+    "alarm": "110 MOTOR OVERLOAD (THERMAL MODEL)"
+  },
+  "theoretical": {
+    "belt_capacity_per_min": 85.7,
+    "infeed_rate_per_min": 50.0,
+    "expected_good_per_min": 47.5,
+    "transit_time_s": 6.0,
+    "sensor_clear_time_s": 0.4
+  }
+}

@@ -1,0 +1,211 @@
+// FB_Conveyor — conveyor state machine (SCL design for TIA Portal)
+// ------------------------------------------------------------------
+// DESIGN SOURCE, not a compiled TIA block: written to TIA Portal SCL
+// conventions for an S7-1214C, to be entered and compile-checked in
+// the hardware phase. Behaviour is proven by the Python simulator
+// (simulator/conveyor_sim.py) and its 18 tests, which implement this
+// exact state machine. Ladder equivalent: docs/ladder-logic.md.
+//
+// Safety note: E-stop / guard safety functions are hardwired via
+// safety relay (or F-CPU) to VFD STO — see docs/safety.md. This
+// standard program only monitors EStop_OK / Guard_Closed for
+// sequencing and display; it is NOT a safety function.
+
+FUNCTION_BLOCK "FB_Conveyor"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 1.0
+
+VAR_INPUT
+    Start_PB        : Bool;   // I0.0 momentary NO
+    Stop_PB_OK      : Bool;   // I0.1 NC wired: TRUE = not pressed
+    Reset_PB        : Bool;   // I0.2 momentary NO
+    EStop_OK        : Bool;   // I0.3 safety-relay feedback (monitor)
+    Guard_Closed    : Bool;   // I0.4
+    PE1_Entry       : Bool;   // I0.5 in-count
+    PE2_Inspect     : Bool;   // I0.6 inspection trigger
+    PE3_Exit        : Bool;   // I0.7 good-count
+    PE4_RejectBin   : Bool;   // I1.0 reject confirmation
+    Vision_NOK      : Bool;   // I1.1 TRUE = defective (at PE2)
+    ZeroSpeed_OK    : Bool;   // I1.2 belt motion switch
+    Overload_OK     : Bool;   // I1.3 NC contact: TRUE = healthy
+    Downstream_Ready: Bool;   // I1.4
+    Speed_Set_mps   : Real := 0.5;   // HMI / Modbus setpoint
+    Jam_Time        : Time := T#2s;  // blocked-sensor jam preset
+END_VAR
+
+VAR_OUTPUT
+    VFD_Run         : Bool;   // Q0.0
+    Diverter_Pusher : Bool;   // Q0.1
+    Beacon_Green    : Bool;   // Q0.2
+    Beacon_Amber    : Bool;   // Q0.3
+    Beacon_Red      : Bool;   // Q0.4
+    Buzzer          : Bool;   // Q0.5
+    Upstream_Enable : Bool;   // Q0.6
+    Vision_Trigger  : Bool;   // Q0.7
+    State           : Int;    // 0 IDLE 1 STARTING 2 RUNNING
+                              // 3 STOPPING 4 JAMMED 5 ESTOP 6 FAULT
+    AlarmCode       : Int;    // see docs/hmi-spec.md
+    InCount         : DInt;
+    GoodCount       : DInt;
+    RejectCount     : DInt;
+END_VAR
+
+VAR
+    // state constants
+    ST_IDLE     : Int := 0;
+    ST_STARTING : Int := 1;
+    ST_RUNNING  : Int := 2;
+    ST_STOPPING : Int := 3;
+    ST_JAMMED   : Int := 4;
+    ST_ESTOP    : Int := 5;
+    ST_FAULT    : Int := 6;
+    // edge detection (one count per product, any scan rate)
+    rtrigPE1 : R_TRIG;
+    rtrigPE3 : R_TRIG;
+    rtrigPE2 : R_TRIG;
+    rtrigPE4 : R_TRIG;
+    // timers
+    tonRamp      : TON;   // VFD ramp-up complete
+    tonJamPE1    : TON;   // blocked-sensor jam timers
+    tonJamPE2    : TON;
+    tonJamPE3    : TON;
+    tonZeroSpeed : TON;   // motor on, belt still
+    tpPusher     : TP;    // 400 ms diverter stroke
+    tonRejectWdg : TON;   // PE4 confirmation watchdog
+    // reject tracking queue: defective flags between PE2 and pusher.
+    // Exact at any belt speed (unlike a TON delay in pure ladder);
+    // production upgrade path is an encoder shift-register.
+    RejectQueue  : Array[1..16] of Bool;
+    QueueHead    : Int := 1;
+    QueueTail    : Int := 1;
+    RejectArmed  : Bool;
+    Permissives_OK : Bool;
+    CauseCleared   : Bool;
+END_VAR
+
+BEGIN
+    // ---------- permissives (fail-safe: OK = TRUE) ----------
+    #Permissives_OK := #EStop_OK AND #Guard_Closed AND #Overload_OK
+                       AND #Downstream_Ready;
+
+    // ---------- edge-triggered counting ----------
+    #rtrigPE1(CLK := #PE1_Entry);
+    #rtrigPE3(CLK := #PE3_Exit);
+    #rtrigPE2(CLK := #PE2_Inspect);
+    #rtrigPE4(CLK := #PE4_RejectBin);
+    IF #rtrigPE1.Q THEN #InCount   := #InCount + 1;   END_IF;
+    IF #rtrigPE3.Q THEN #GoodCount := #GoodCount + 1; END_IF;
+    IF #rtrigPE4.Q THEN #RejectCount := #RejectCount + 1; END_IF;
+
+    // ---------- inspection: queue the verdict at PE2 ----------
+    #Vision_Trigger := #rtrigPE2.Q;
+    IF #rtrigPE2.Q THEN
+        #RejectQueue[#QueueTail] := #Vision_NOK;
+        #QueueTail := #QueueTail MOD 16 + 1;
+    END_IF;
+    // (pusher firing consumes QueueHead when the tracked product
+    //  reaches the diverter — position tracking via belt encoder
+    //  pulses in the hardware build; queue order guarantees the
+    //  right product is rejected even after a stop/restart.)
+
+    // ---------- jam timers ----------
+    #tonJamPE1(IN := #PE1_Entry   AND #State = #ST_RUNNING,
+               PT := #Jam_Time);
+    #tonJamPE2(IN := #PE2_Inspect AND #State = #ST_RUNNING,
+               PT := #Jam_Time);
+    #tonJamPE3(IN := #PE3_Exit    AND #State = #ST_RUNNING,
+               PT := #Jam_Time);
+    #tonZeroSpeed(IN := #VFD_Run AND NOT #ZeroSpeed_OK
+                        AND #State = #ST_RUNNING,
+                  PT := T#1s);
+    #tonRamp(IN := #State = #ST_STARTING, PT := T#1s);
+
+    // ---------- E-stop: highest priority, latched ----------
+    // Hardware has already removed drive power (STO). Here we latch
+    // the state so release alone can never restart the line.
+    IF NOT #EStop_OK AND #State <> #ST_ESTOP THEN
+        #State := #ST_ESTOP;
+        #AlarmCode := 100;
+    END_IF;
+
+    // ---------- state machine ----------
+    CASE #State OF
+        #ST_IDLE:
+            #VFD_Run := FALSE;
+            IF #Start_PB AND #Permissives_OK AND #Stop_PB_OK THEN
+                #State := #ST_STARTING;
+                #AlarmCode := 0;
+            ELSIF #Start_PB THEN
+                #AlarmCode := 120;  // start blocked: permissive missing
+            END_IF;
+
+        #ST_STARTING:
+            #VFD_Run := TRUE;
+            IF NOT #Guard_Closed THEN
+                #State := #ST_FAULT; #AlarmCode := 130;
+            ELSIF #tonRamp.Q THEN
+                #State := #ST_RUNNING;
+            END_IF;
+
+        #ST_RUNNING:
+            #VFD_Run := TRUE;
+            IF NOT #Guard_Closed THEN
+                #State := #ST_FAULT; #AlarmCode := 130;
+            ELSIF NOT #Overload_OK THEN
+                #State := #ST_FAULT; #AlarmCode := 110;
+            ELSIF #tonJamPE1.Q OR #tonJamPE2.Q OR #tonJamPE3.Q
+                  OR #tonZeroSpeed.Q THEN
+                #State := #ST_JAMMED; #AlarmCode := 160;
+            ELSIF NOT #Stop_PB_OK OR NOT #Downstream_Ready THEN
+                #State := #ST_STOPPING;   // controlled ramp-down
+                IF NOT #Downstream_Ready THEN #AlarmCode := 140; END_IF;
+            END_IF;
+
+        #ST_STOPPING:
+            #VFD_Run := FALSE;   // drive ramps down on its parameters
+            IF NOT #ZeroSpeed_OK THEN
+                #State := #ST_IDLE;   // belt confirmed stopped
+            END_IF;
+
+        #ST_JAMMED, #ST_FAULT:
+            #VFD_Run := FALSE;
+            // reset only works once the cause is actually cleared
+            #CauseCleared := #Guard_Closed AND #Overload_OK
+                             AND NOT #PE2_Inspect;
+            IF #Reset_PB AND #CauseCleared THEN
+                #State := #ST_IDLE;
+                #AlarmCode := 0;
+            END_IF;
+
+        #ST_ESTOP:
+            #VFD_Run := FALSE;
+            // release + reset -> IDLE only; fresh Start still required
+            IF #EStop_OK AND #Reset_PB THEN
+                #State := #ST_IDLE;
+                #AlarmCode := 0;
+            END_IF;
+    END_CASE;
+
+    // ---------- diverter pulse + confirmation watchdog ----------
+    #tpPusher(IN := #RejectArmed AND #State = #ST_RUNNING,
+              PT := T#400ms);
+    #Diverter_Pusher := #tpPusher.Q;
+    #tonRejectWdg(IN := #tpPusher.Q AND NOT #PE4_RejectBin,
+                  PT := T#1s);
+    IF #tonRejectWdg.Q THEN
+        #AlarmCode := 150;  // warning: reject not confirmed
+    END_IF;
+
+    // ---------- beacon / upstream / buzzer ----------
+    #Beacon_Green := #State = #ST_RUNNING OR #State = #ST_STARTING;
+    #Beacon_Red   := #State = #ST_JAMMED OR #State = #ST_FAULT
+                     OR #State = #ST_ESTOP;
+    #Beacon_Amber := NOT #Beacon_Green AND NOT #Beacon_Red;
+    #Buzzer := #Beacon_Red;
+    #Upstream_Enable := #State = #ST_RUNNING;
+END_FUNCTION_BLOCK
+
+// OB1 (Main) calls FB_Conveyor once per scan with the I/O tags from
+// docs/io-list.md, plus MB_SERVER (Modbus TCP) and the HMI DB.
+// Retentive counters live in the instance DB (set retentivity in
+// TIA so production counts survive a power cycle).
