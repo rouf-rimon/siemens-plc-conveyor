@@ -12,17 +12,17 @@ Thanks for your interest. This is a portfolio / learning project; issues and sma
 ## Local checks
 
 ```bash
-python3 -m unittest discover -s tests -v
+python simulation/conveyor.py
 ```
 
-CI runs the host tests on every push and pull request. PLC / hardware changes should state clearly what was and was not tested on real hardware, including TIA Portal version if used.
+CI runs the same simulator on every push and pull request. PLC / hardware changes should state clearly what was and was not tested on real hardware, including TIA Portal version if used.
 
 ## Pull requests
 
 1. Fork the repository and create a branch from `main`.
 2. Make one logical change per pull request, with tests where practical.
 3. Update the README / docs if behaviour, I/O mapping or results change.
-4. Describe the change, the test command you ran and its result in the PR description.
+4. Describe the change, the command you ran and its result in the PR description.
 
 ## Licence
 
